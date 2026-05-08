@@ -182,7 +182,27 @@ public final class LoginForm extends JFrame {
 
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        panel.add(passwordField, gbc);
+        // Add password field with a small toggle button (eye icon) to show/hide the password
+        JPanel pwPanel = new JPanel(new BorderLayout());
+        pwPanel.setOpaque(false);
+        pwPanel.add(passwordField, BorderLayout.CENTER);
+
+        JToggleButton showButton = new JToggleButton("\uD83D\uDC41"); // eye emoji
+        showButton.setFocusable(false);
+        showButton.setToolTipText("Show/Hide password");
+        showButton.setMargin(new Insets(2, 8, 2, 8));
+        showButton.addActionListener(e -> {
+            if (showButton.isSelected()) {
+                passwordField.setEchoChar((char) 0);
+            } else {
+                passwordField.setEchoChar('•');
+            }
+            // keep caret position
+            passwordField.requestFocusInWindow();
+        });
+        pwPanel.add(showButton, BorderLayout.EAST);
+
+        panel.add(pwPanel, gbc);
 
         return panel;
     }
@@ -299,6 +319,10 @@ public final class LoginForm extends JFrame {
         statusLabel.setText(result.statusMessage());
         statusLabel.setForeground(result.success() ? new Color(25, 110, 55) : new Color(176, 53, 53));
         queryPreviewArea.setText(result.queryPreview());
+        if (result.success()) {
+            // Show a message dialog on successful login
+            JOptionPane.showMessageDialog(this, result.statusMessage(), "Login", JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     private void refreshPreview() {

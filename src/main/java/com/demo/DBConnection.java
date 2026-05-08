@@ -1,8 +1,13 @@
 package com.demo;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -26,7 +31,18 @@ public final class DBConnection {
         SQLException lastFailure = null;
         for (String jdbcUrl : candidateJdbcUrls()) {
             try {
-                return DriverManager.getConnection(jdbcUrl, getUsername(), getPassword());
+                Connection conn = DriverManager.getConnection(jdbcUrl, getUsername(), getPassword());
+                try {
+                    // Initialize demo schema if needed. If initialization fails, close and try next URL.
+                    ensureSchemaExists(conn);
+                    return conn;
+                } catch (SQLException initEx) {
+                    lastFailure = initEx;
+                    try {
+                        conn.close();
+                    } catch (Exception ignore) {
+                    }
+                }
             } catch (SQLException ex) {
                 lastFailure = ex;
             }
@@ -63,6 +79,56 @@ public final class DBConnection {
         }
 
         return defaultValue;
+    }
+
+    /**
+     * Ensure the demo schema (users table and sample rows) exists.
+     * If the users table is missing, this tries to load and execute /schema.sql from the classpath.
+     */
+    private void ensureSchemaExists(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            // Quick probe: if this query fails with SQLState 42P01 (undefined_table) the users table is missing.
+            st.executeQuery("SELECT 1 FROM users LIMIT 1");
+            return; // table exists
+        } catch (SQLException probeEx) {
+            String sqlState = probeEx.getSQLState();
+            boolean undefinedTable = "42P01".equals(sqlState)
+                    || (probeEx.getMessage() != null && probeEx.getMessage().toLowerCase().contains("does not exist"));
+
+            if (!undefinedTable) {
+                // Something else went wrong when probing the table; propagate the original exception.
+                throw probeEx;
+            }
+        }
+
+        // If we reach here, the users table is missing -> try to initialize using schema.sql from resources
+        InputStream is = DBConnection.class.getResourceAsStream("/schema.sql");
+        if (is == null) {
+            throw new SQLException("Database appears uninitialized (missing users table) and schema.sql resource was not found on the classpath.");
+        }
+
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+        } catch (Exception ex) {
+            throw new SQLException("Failed to read schema.sql resource: " + ex.getMessage(), ex);
+        }
+
+        String script = sb.toString();
+        // Split statements on semicolon. The demo script uses simple statements so this is sufficient.
+        String[] statements = script.split(";");
+        try (Statement st = conn.createStatement()) {
+            for (String raw : statements) {
+                String stmt = raw.trim();
+                if (stmt.isEmpty()) continue;
+                st.execute(stmt);
+            }
+        } catch (SQLException ex) {
+            throw new SQLException("Failed to initialize demo schema: " + ex.getMessage(), ex);
+        }
     }
 
     private Set<String> candidateJdbcUrls() {
