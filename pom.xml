@@ -5,23 +5,23 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.demo</groupId>
-    <artifactId>sql-injection-demo</artifactId>
+    <artifactId>mongodb-injection-demo</artifactId>
     <version>1.0.0</version>
-    <name>SQL Injection Demo</name>
+    <name>MongoDB Injection Demo</name>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <flatlaf.version>3.5.4</flatlaf.version>
-        <postgresql.version>42.7.4</postgresql.version>
+        <mongodb.driver.version>4.11.1</mongodb.driver.version>
         <exec.mainClass>com.demo.Main</exec.mainClass>
     </properties>
 
     <dependencies>
         <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>${postgresql.version}</version>
+            <groupId>org.mongodb</groupId>
+            <artifactId>mongodb-driver-sync</artifactId>
+            <version>${mongodb.driver.version}</version>
         </dependency>
         <dependency>
             <groupId>com.formdev</groupId>

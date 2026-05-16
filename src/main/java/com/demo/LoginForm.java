@@ -4,25 +4,23 @@ import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import java.sql.SQLException;
 import java.awt.*;
 
 /**
- * Light-themed Swing UI that demonstrates vulnerable and secure JDBC login flows.
+ * Light-themed Swing UI that demonstrates vulnerable and secure MongoDB login flows.
  */
 public final class LoginForm extends JFrame {
 
     private static final String DEMO_USERNAME = "admin";
-    private static final String DEMO_PAYLOAD = "' OR '1'='1";
-    private static final String SECURE_SQL_TEMPLATE = "SELECT id, username FROM users WHERE username = ? AND password = ?";
+    private static final String DEMO_PAYLOAD = "{\"$ne\": null}";
 
     private final DBConnection dbConnection = new DBConnection();
     private final AuthService authService = new AuthService(dbConnection);
 
     private final JTextField usernameField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
-    private final JRadioButton vulnerableModeButton = new JRadioButton("Vulnerable Mode");
-    private final JRadioButton secureModeButton = new JRadioButton("Secure Mode");
+    private final JRadioButton vulnerableModeButton = new JRadioButton("Unsafe JSON Parse");
+    private final JRadioButton secureModeButton = new JRadioButton("Safe BSON Query");
     private final JTextArea queryPreviewArea = new JTextArea();
     private final JLabel statusLabel = new JLabel("Ready.");
     private final JButton loginButton = new JButton("Login");
@@ -30,7 +28,7 @@ public final class LoginForm extends JFrame {
 
 
     public LoginForm() {
-        setTitle("SQL Injection Demo");
+        setTitle("MongoDB Injection Demo");
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(980, 760));
         setSize(new Dimension(1080, 820));
@@ -92,11 +90,11 @@ public final class LoginForm extends JFrame {
         panel.setOpaque(false);
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
 
-        JLabel title = new JLabel("SQL Injection Demo");
+        JLabel title = new JLabel("MongoDB Injection Demo");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 28f));
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel subtitle = new JLabel("Learn why Statement-based concatenation is risky and how PreparedStatement prevents injection.");
+        JLabel subtitle = new JLabel("Learn why raw JSON parsing is risky and how typed BSON queries prevent NoSQL injection.");
         subtitle.setForeground(new Color(95, 105, 120));
         subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -107,7 +105,7 @@ public final class LoginForm extends JFrame {
     }
 
     private JComponent buildSafetyBanner() {
-        JLabel banner = new JLabel("Educational use only • Local/demo database only • No destructive SQL is included");
+        JLabel banner = new JLabel("Educational use only • Local/demo MongoDB only • No destructive operations are included");
         banner.setOpaque(true);
         banner.setBackground(new Color(238, 245, 255));
         banner.setForeground(new Color(52, 84, 138));
@@ -141,7 +139,7 @@ public final class LoginForm extends JFrame {
         panel.setOpaque(false);
 
         usernameField.putClientProperty("JTextField.placeholderText", "Enter username");
-        passwordField.putClientProperty("JTextField.placeholderText", "Enter password or demo payload");
+        passwordField.putClientProperty("JTextField.placeholderText", "Enter password or demo JSON payload");
         passwordField.setEchoChar('•');
 
         DocumentListener listener = new DocumentListener() {
@@ -217,7 +215,7 @@ public final class LoginForm extends JFrame {
         styleSecondaryButton(demoButton);
 
         JButton testConnectionButton = new JButton("Test Connection");
-        JButton settingsButton = new JButton("DB Settings");
+        JButton settingsButton = new JButton("MongoDB Settings");
 
         testConnectionButton.addActionListener(ignored -> testConnection());
         settingsButton.addActionListener(ignored -> openSettingsDialog());
@@ -236,7 +234,7 @@ public final class LoginForm extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
 
-        JLabel label = new JLabel("Query Preview");
+        JLabel label = new JLabel("MongoDB Query Preview");
         label.setFont(label.getFont().deriveFont(Font.BOLD, 16f));
         panel.add(label, BorderLayout.NORTH);
 
@@ -268,13 +266,6 @@ public final class LoginForm extends JFrame {
         return panel;
     }
 
-    private JComponent buildNotePanel() {
-        // Educational note removed by request. Return a small placeholder.
-        JPanel panel = new JPanel();
-        panel.setOpaque(false);
-        panel.setPreferredSize(new Dimension(0, 0));
-        return panel;
-    }
 
     private JLabel createLabel(String text) {
         JLabel label = new JLabel(text);
@@ -301,7 +292,7 @@ public final class LoginForm extends JFrame {
         passwordField.setText(DEMO_PAYLOAD);
         vulnerableModeButton.setSelected(true);
         statusLabel.setForeground(new Color(92, 99, 110));
-        statusLabel.setText("Demo payload loaded. Try logging in with Vulnerable Mode selected.");
+        statusLabel.setText("Demo payload loaded. Try logging in with Unsafe JSON Parse selected.");
         refreshPreview();
     }
 
@@ -330,11 +321,12 @@ public final class LoginForm extends JFrame {
         String password = new String(passwordField.getPassword());
 
         if (secureModeButton.isSelected()) {
-            queryPreviewArea.setText(authService.buildSecurePreview(SECURE_SQL_TEMPLATE, username, password)
-                    + "\n\nThe same payload should fail because the SQL structure is fixed.");
+            queryPreviewArea.setText(authService.buildSecurePreview(authService.buildSecureQuery(username, password), username, password)
+                    + "\n\nThe same payload should fail because the BSON structure is fixed.");
         } else {
-            queryPreviewArea.setText(authService.buildVulnerableQuery(username, password)
-                    + "\n\nTip: enter the demo payload in the password field to bypass the login in vulnerable mode.");
+            queryPreviewArea.setText("MongoDB query:\n"
+                    + authService.buildVulnerableQuery(username, password)
+                    + "\n\nTip: enter the demo payload in the password field to bypass the login in unsafe mode.");
         }
     }
 
@@ -348,11 +340,12 @@ public final class LoginForm extends JFrame {
     }
 
     private void testConnection() {
-        try (var conn = dbConnection.getConnection()) {
+        try {
+            dbConnection.testConnection();
             JOptionPane.showMessageDialog(this, "Connection successful.", "Connection Test", JOptionPane.INFORMATION_MESSAGE);
             statusLabel.setText("Connection OK.");
             statusLabel.setForeground(new Color(25, 110, 55));
-        } catch (SQLException ex) {
+        } catch (Exception ex) {
             String msg = "Connection failed: " + ex.getMessage();
             JOptionPane.showMessageDialog(this, msg, "Connection Test", JOptionPane.ERROR_MESSAGE);
             statusLabel.setText(msg);

@@ -3,21 +3,19 @@ package com.demo;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
 /**
- * Small dialog that allows the user to set JDBC URL, username and password at runtime.
+ * Small dialog that allows the user to set MongoDB connection details at runtime.
  * Values are saved to system properties so DBConnection will pick them up.
  */
-public class SettingsDialog extends JDialog {
+public final class SettingsDialog extends JDialog {
 
-    private final JTextField urlField = new JTextField();
-    private final JTextField userField = new JTextField();
-    private final JPasswordField passwordField = new JPasswordField();
+    private final JTextField uriField = new JTextField();
+    private final JTextField databaseField = new JTextField();
+    private final JTextField collectionField = new JTextField();
 
     public SettingsDialog(Frame owner, DBConnection dbConnection) {
-        super(owner, "Database Settings", true);
+        super(owner, "MongoDB Settings", true);
         initComponents(dbConnection);
         pack();
         setLocationRelativeTo(owner);
@@ -32,30 +30,30 @@ public class SettingsDialog extends JDialog {
         gbc.gridx = 0;
         gbc.gridy = 0;
 
-        content.add(new JLabel("JDBC URL"), gbc);
+        content.add(new JLabel("MongoDB URI"), gbc);
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        urlField.setColumns(40);
-        urlField.setText(dbConnection.getJdbcUrl());
-        content.add(urlField, gbc);
+        uriField.setColumns(40);
+        uriField.setText(dbConnection.getMongoUri());
+        content.add(uriField, gbc);
 
         gbc.gridx = 0;
         gbc.gridy++;
         gbc.weightx = 0;
-        content.add(new JLabel("DB User"), gbc);
+        content.add(new JLabel("Database Name"), gbc);
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        userField.setText(dbConnection.getUsername());
-        content.add(userField, gbc);
+        databaseField.setText(dbConnection.getDatabaseName());
+        content.add(databaseField, gbc);
 
         gbc.gridx = 0;
         gbc.gridy++;
         gbc.weightx = 0;
-        content.add(new JLabel("DB Password"), gbc);
+        content.add(new JLabel("Collection Name"), gbc);
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        passwordField.setText(dbConnection.getPassword());
-        content.add(passwordField, gbc);
+        collectionField.setText(dbConnection.getCollectionName());
+        content.add(collectionField, gbc);
 
         gbc.gridx = 0;
         gbc.gridy++;
@@ -71,12 +69,7 @@ public class SettingsDialog extends JDialog {
         btnPanel.add(save);
         content.add(btnPanel, gbc);
 
-        save.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                applySettings();
-            }
-        });
+        save.addActionListener(e -> applySettings());
 
         cancel.addActionListener(e -> dispose());
 
@@ -84,18 +77,18 @@ public class SettingsDialog extends JDialog {
     }
 
     private void applySettings() {
-        String url = urlField.getText().trim();
-        String user = userField.getText().trim();
-        String pass = new String(passwordField.getPassword());
+        String uri = uriField.getText().trim();
+        String database = databaseField.getText().trim();
+        String collection = collectionField.getText().trim();
 
-        if (!url.isBlank()) {
-            System.setProperty("SQLI_DEMO_DB_URL", url);
+        if (!uri.isBlank()) {
+            System.setProperty("SQLI_DEMO_MONGODB_URI", uri);
         }
-        if (!user.isBlank()) {
-            System.setProperty("SQLI_DEMO_DB_USER", user);
+        if (!database.isBlank()) {
+            System.setProperty("SQLI_DEMO_MONGODB_DATABASE", database);
         }
-        if (!pass.isBlank()) {
-            System.setProperty("SQLI_DEMO_DB_PASSWORD", pass);
+        if (!collection.isBlank()) {
+            System.setProperty("SQLI_DEMO_MONGODB_COLLECTION", collection);
         }
 
         JOptionPane.showMessageDialog(this, "Settings saved. Click Test Connection to verify.", "Settings", JOptionPane.INFORMATION_MESSAGE);

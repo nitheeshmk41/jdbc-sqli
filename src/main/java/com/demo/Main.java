@@ -7,7 +7,7 @@ import javax.swing.plaf.FontUIResource;
 import java.awt.*;
 
 /**
- * Application launcher for the SQL injection demo.
+ * Application launcher for the MongoDB injection demo.
  */
 public final class Main {
 

@@ -1,18 +1,14 @@
 package com.demo;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import org.bson.Document;
 
 /** Executes the two login styles used by the demo.
  * Vulnerable mode:
- * - Uses Statement
- * - Concatenates user input directly into SQL
+ * - Builds a raw JSON string with unescaped user input
+ * - Parses that string into a MongoDB query document
  * Secure mode:
- * - Uses PreparedStatement
- * - Keeps SQL structure separate from user input
+ * - Builds a typed BSON document directly from values
+ * - Keeps the query shape separate from user input
  */
 public final class AuthService {
 
@@ -23,82 +19,79 @@ public final class AuthService {
     }
 
     public LoginResult vulnerableLogin(String username, String password) {
-        String sql = buildVulnerableQuery(username, password);
+        String queryJson = buildVulnerableQuery(username, password);
 
-        try (Connection connection = dbConnection.getConnection();
-             Statement statement = connection.createStatement();
-             ResultSet resultSet = statement.executeQuery(sql)) {
-
-            if (resultSet.next()) {
-                return LoginResult.success(
-                        "Login succeeded in vulnerable mode.",
-                        sql,
-                        "The SQL statement was built by string concatenation. Your input became part of the query text, so the database evaluated it as SQL instead of data."
-                );
+        try {
+            Document query = Document.parse(queryJson);
+            try (var cursor = dbConnection.getUsersCollection().find(query).limit(1).iterator()) {
+                if (cursor.hasNext()) {
+                    return LoginResult.success(
+                            "Login succeeded in vulnerable mode.",
+                            queryJson,
+                            "The query was assembled as raw JSON before being parsed into BSON. That means attacker-controlled text can break out of the intended fields and inject MongoDB operators."
+                    );
+                }
             }
 
             return LoginResult.failure(
                     "Login failed in vulnerable mode.",
-                    sql,
-                    "No row matched the generated query. Vulnerable code still uses string concatenation, even when the specific input does not bypass authentication."
+                    queryJson,
+                    "No matching document was found for the generated query. The code is still unsafe because the query structure comes from string concatenation."
             );
-        } catch (SQLException ex) {
+        } catch (Exception ex) {
             return LoginResult.error(
                     buildErrorMessage("vulnerable", ex),
-                    sql,
-                    "The query was still constructed unsafely, but execution failed because the database could not complete the request. Check the JDBC URL, username, password, network access, and whether the users table exists."
+                    queryJson,
+                    "The query was still built unsafely, but execution failed before the database could evaluate it. Check the MongoDB URI, database name, collection name, network access, and whether the demo data exists."
             );
         }
     }
 
     public LoginResult secureLogin(String username, String password) {
-        String sql = "SELECT id, username FROM users WHERE username = ? AND password = ?";
+        Document query = buildSecureQuery(username, password);
 
-        try (Connection connection = dbConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setString(1, username);
-            statement.setString(2, password);
-
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (resultSet.next()) {
-                    return LoginResult.success(
-                            "Login succeeded in secure mode.",
-                            buildSecurePreview(sql, username, password),
-                            "PreparedStatement keeps the SQL template separate from user input. The payload is treated as data, so it cannot change the WHERE clause."
-                    );
-                }
-
-                return LoginResult.failure(
-                        "Login failed in secure mode.",
-                        buildSecurePreview(sql, username, password),
-                        "The same payload fails here because the database receives placeholders and bound values instead of a concatenated SQL string."
+        try (var cursor = dbConnection.getUsersCollection().find(query).limit(1).iterator()) {
+            if (cursor.hasNext()) {
+                return LoginResult.success(
+                        "Login succeeded in secure mode.",
+                        buildSecurePreview(query, username, password),
+                        "The query is built as typed BSON values, so user input is treated as data instead of query syntax."
                 );
             }
-        } catch (SQLException ex) {
+
+            return LoginResult.failure(
+                    "Login failed in secure mode.",
+                    buildSecurePreview(query, username, password),
+                    "The same payload fails here because the database receives a fixed query structure with bound values, not a concatenated JSON string."
+            );
+        } catch (Exception ex) {
             return LoginResult.error(
                     buildErrorMessage("secure", ex),
-                    buildSecurePreview(sql, username, password),
-                    "Even when an error occurs, the login logic remains safe because the SQL syntax is never built from user input. Check the JDBC URL, username, password, network access, and whether the users table exists."
+                    buildSecurePreview(query, username, password),
+                    "Even when an error occurs, the login logic remains safe because the query is never parsed from raw user input. Check the MongoDB URI, database name, collection name, network access, and whether the demo data exists."
             );
         }
     }
 
     public String buildVulnerableQuery(String username, String password) {
-        return "SELECT id, username FROM users WHERE username = '"
+        return "{\"username\":\""
                 + sanitizeForDisplay(username)
-                + "' AND password = '"
+                + "\",\"password\":"
                 + sanitizeForDisplay(password)
-                + "'";
+                + "}";
     }
 
-    public String buildSecurePreview(String sqlTemplate, String username, String password) {
-        return "SQL template:\n"
-                + sqlTemplate
+    public Document buildSecureQuery(String username, String password) {
+        return new Document("username", username).append("password", password);
+    }
+
+    public String buildSecurePreview(Document query, String username, String password) {
+        return "MongoDB query:\n"
+                + query.toJson()
                 + "\n\nBound values:\n"
-                + "1 = '" + sanitizeForDisplay(username) + "'\n"
-                + "2 = '" + sanitizeForDisplay(password) + "'\n\n"
-                + "PreparedStatement does not merge the values into the SQL text.";
+                + "username = '" + sanitizeForDisplay(username) + "'\n"
+                + "password = '" + sanitizeForDisplay(password) + "'\n\n"
+                + "The BSON document keeps the field names fixed, so the values cannot inject operators.";
     }
 
     private String sanitizeForDisplay(String value) {
@@ -108,21 +101,13 @@ public final class AuthService {
         return value.replace("\r", "\\r").replace("\n", "\\n");
     }
 
-    private String buildErrorMessage(String mode, SQLException ex) {
-        StringBuilder message = new StringBuilder("Database error while using ")
-                .append(mode)
-                .append(" mode: ")
-                .append(ex.getMessage());
-
-        if (ex.getSQLState() != null) {
-            message.append(" [SQLState=").append(ex.getSQLState()).append(']');
+    private String buildErrorMessage(String mode, Exception ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) {
+            message = ex.getClass().getSimpleName();
         }
 
-        if (ex.getErrorCode() != 0) {
-            message.append(" [ErrorCode=").append(ex.getErrorCode()).append(']');
-        }
-
-        return message.toString();
+        return "Database error while using " + mode + " mode: " + message;
     }
 
     public record LoginResult(boolean success, String statusMessage, String queryPreview, String explanation) {

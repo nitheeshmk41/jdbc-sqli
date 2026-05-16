@@ -1,17 +1,17 @@
-# SQL Injection Demo
+# MongoDB Injection Demo
 
 An educational Java 17 Maven desktop app that demonstrates:
 
-- Vulnerable JDBC login using `Statement`
-- SQL injection authentication bypass
-- Secure login using `PreparedStatement`
+- An unsafe MongoDB login flow that parses raw JSON built from user input
+- A safe MongoDB login flow that uses typed BSON documents
+- A NoSQL injection bypass payload
 - A light-themed Swing UI built with FlatLaf
-- PostgreSQL connectivity using JDBC
+- Automatic demo-data seeding on first connection
 
 ## Project Structure
 
 ```text
-sql-injection-demo/
+mongodb-injection-demo/
 ├── pom.xml
 ├── README.md
 ├── src/
@@ -21,77 +21,61 @@ sql-injection-demo/
 │   │   │       ├── Main.java
 │   │   │       ├── DBConnection.java
 │   │   │       ├── LoginForm.java
-│   │   │       └── AuthService.java
+│   │   │       ├── AuthService.java
+│   │   │       └── SettingsDialog.java
 │   │   └── resources/
-│   │       └── schema.sql
-│   └── test/
+│   │       └── mongo-seed.js
+└── target/
 ```
 
-## Database Setup
+## MongoDB Setup
 
-Run the SQL script in `src/main/resources/schema.sql` against your PostgreSQL database.
+The app defaults to a local MongoDB server:
 
-It creates this table:
+- URI: `mongodb://localhost:27017`
+- Database: `mongo_injection_demo`
+- Collection: `users`
 
-```sql
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
-    username VARCHAR(50),
-    password VARCHAR(50)
-);
-```
-
-And inserts these demo accounts:
+On first use, the app creates the demo users automatically if they do not already exist:
 
 - `admin / admin123`
 - `test / test123`
 - `nitheesh / pass123`
 
-## Connection Details
+You can override the connection details in the **MongoDB Settings** dialog or with these settings:
 
-The app uses these defaults from the project brief:
-
-- JDBC URL: `jdbc:postgresql://ep-polished-shape-aor1fvvs-pooler.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`
-- Username: `neondb_owner`
-- Password: `npg_Um8HLujP7eld`
-
-If that exact URL fails to connect in your environment, the app automatically retries a fallback URL without `channel_binding=require`.
-
-You can override them with environment variables:
-
-- `SQLI_DEMO_DB_URL`
-- `SQLI_DEMO_DB_USER`
-- `SQLI_DEMO_DB_PASSWORD`
+- `SQLI_DEMO_MONGODB_URI`
+- `SQLI_DEMO_MONGODB_DATABASE`
+- `SQLI_DEMO_MONGODB_COLLECTION`
 
 ## How the Demo Works
 
-### Vulnerable Mode
-The app builds SQL like this:
+### Unsafe JSON Parse
+The app builds a JSON string like this:
 
-```sql
-SELECT id, username FROM users WHERE username = '...' AND password = '...'
+```json
+{"username":"...","password":"..."}
 ```
 
-Because it concatenates user input into the SQL string, the login can be bypassed with an injection payload.
+Because user input is concatenated directly into the JSON text, a crafted payload can inject extra MongoDB operators.
 
-### Secure Mode
-The app uses `PreparedStatement` with `?` placeholders. The same payload is treated as plain text, so the login fails.
+### Safe BSON Query
+The app builds a typed BSON document directly from the input values. The same payload is treated as plain data, so the injected operators do not change the query structure.
 
 ## Demo Payload
 
-Use this payload in the **password** field while testing Vulnerable Mode:
+Use this payload in the **password** field while testing **Unsafe JSON Parse**:
 
 ```text
-' OR '1'='1
+", "$or": [{}], "x":"
 ```
 
 ## Run Instructions
 
 1. Install **JDK 17**.
 2. Make sure **Maven** is available.
-3. Create the demo table by running `src/main/resources/schema.sql` in PostgreSQL.
-4. Update the connection settings if needed using the environment variables above.
-5. Start the application:
+3. Start a MongoDB server locally, or set `SQLI_DEMO_MONGODB_URI` to your server.
+4. Start the application:
 
 ```powershell
 mvn clean compile exec:java
@@ -103,22 +87,10 @@ If you prefer to run a different main class in your IDE, use:
 com.demo.Main
 ```
 
+## Optional Manual Seed Script
+
+The `src/main/resources/mongo-seed.js` file is a small `mongosh` helper script that shows the sample data layout used by the demo.
+
 ## Educational Note
 
-This project is intentionally vulnerable in one mode so you can see how SQL injection happens and why parameterized queries are the safe default.
-
-## If You See a Database Error
-
-Most database errors are caused by one of these issues:
-
-- The remote Neon database is unreachable from your network.
-- The username or password no longer matches the target database.
-- The `users` table was not created in the same database.
-- Your environment variables override the defaults with invalid values.
-
-If needed, set these environment variables before launching the app:
-
-- `SQLI_DEMO_DB_URL`
-- `SQLI_DEMO_DB_USER`
-- `SQLI_DEMO_DB_PASSWORD`
-
+This project is intentionally vulnerable in one mode so you can see how NoSQL injection happens and why typed BSON construction is the safer default.
